@@ -15,7 +15,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** 검색 기록 한 건. 결과 화면을 그대로 다시 열 수 있도록 판독·안내 결과를 함께 저장 */
+/**
+ * 검색 기록 한 건. 결과 화면을 그대로 다시 열 수 있도록 판독·안내 결과를 함께 저장.
+ * 사진 판독 기록은 local·사진이 있고, 이름 검색 기록은 query만 있음 (local = null, 사진 없음).
+ */
 data class HistoryEntry(
     val id: String,
     val time: Long,
@@ -23,10 +26,13 @@ data class HistoryEntry(
     val item: String?,
     val method: String?,
     val guide: GuideResponse,
-    val local: LocalResult,
+    val local: LocalResult?,
     val totalMs: Long,
     val confirmed: Boolean = false,
-)
+    val query: String? = null,  // 이름으로 찾기 검색어 (사진 판독 기록이면 null)
+) {
+    val isSearch: Boolean get() = query != null
+}
 
 /**
  * 검색 기록 저장소 (기기 안에만 저장, 서버로 보내지 않음).
@@ -46,14 +52,17 @@ class HistoryStore(context: Context) {
     }
 
     /** 같은 id가 있으면 바꾸고(재판독·직접 입력), 없으면 맨 앞에 추가 */
-    suspend fun upsert(entry: HistoryEntry, photo: Bitmap) = withContext(Dispatchers.IO) {
+    suspend fun upsert(entry: HistoryEntry, photo: Bitmap?) = withContext(Dispatchers.IO) {
         lock.withLock {
-            runCatching {
+            if (photo != null) runCatching {
                 val scale = MAX_SIDE.toFloat() / maxOf(photo.width, photo.height)
                 val small = if (scale < 1f) Bitmap.createScaledBitmap(photo, (photo.width * scale).toInt(), (photo.height * scale).toInt(), true) else photo
                 File(dir, "${entry.id}.jpg").outputStream().use { small.compress(Bitmap.CompressFormat.JPEG, 85, it) }
             }.onFailure { Log.e(TAG, "thumbnail save failed", it) }
-            val list = (listOf(entry) + _entries.value.filter { it.id != entry.id }).take(MAX_ENTRIES)
+            // 같은 검색어를 다시 찾으면 예전 기록을 지우고 맨 앞에 새로 남김
+            val list = (listOf(entry) + _entries.value.filter {
+                it.id != entry.id && !(entry.query != null && it.query == entry.query)
+            }).take(MAX_ENTRIES)
             _entries.value.filter { old -> list.none { it.id == old.id } }.forEach { File(dir, "${it.id}.jpg").delete() }
             write(list)
         }
