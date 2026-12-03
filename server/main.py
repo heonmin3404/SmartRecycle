@@ -229,6 +229,7 @@ async def guide(
     (UPLOAD_DIR / f"{rid}.jpg").write_bytes(img)  # 오답 신고 시 재학습 데이터로 활용
 
     contam = {"true": True, "false": False}.get(contaminated.lower())
+    contam_app = contam  # 앱(오염 판별)이 보낸 값. 안전 확인 경로에서는 LLM 값 대신 이 값을 씀
     forced = force_llm.lower() == "true"  # 사용자가 'AI로 다시 판독'을 누른 경우
     local_label = label
     label, confidence, reason = ROUTE.decide(label, confidence, parse_probs(probs))
@@ -260,8 +261,17 @@ async def guide(
             llm_error = llm.error_kind(e)
             print(f"reclassify error [{llm_error}]:", e)
 
-    final_label = fix_styrofoam(final_label, item)
-    special = special_kind(item, candidates) if final_label != "불확실" else None
+    safety_only = route_reason == "safety"
+    if safety_only:
+        # 모델이 확신한 판독(예: 일반 95% 이상)은 LLM이 재질을 바꿔도 따르지 않음 (exp4 test: 따르면 정확도 하락)
+        # LLM 답은 보조배터리·전자제품인지 판별하는 데만 사용
+        special = special_kind(item, candidates) if not llm_failed else None
+        if not special:
+            # 재질·품목·파손·오염 모두 LLM 이전 값으로 되돌림
+            final_label, item, candidates, broken, contam = label, None, [], False, contam_app
+    else:
+        final_label = fix_styrofoam(final_label, item)
+        special = special_kind(item, candidates) if final_label != "불확실" else None
     if special:
         final_label = SPECIAL_LABEL[special]  # 앱에는 '전지'·'전자제품'으로 표시
         result = special_guide(special, item, candidates, contam)
@@ -274,9 +284,13 @@ async def guide(
     else:
         # 3단계: RAG 규정 검색 → 4단계: 안내 생성
         result = make_guide(final_label, contam, broken, item, candidates, region,
-                            llm_guide=used_llm or GUIDE_MODE == "llm")
+                            llm_guide=(used_llm and not safety_only) or GUIDE_MODE == "llm")
 
-    if llm_failed and result.get("status") != "uncertain":
+    if llm_failed and safety_only:
+        # 모델 판독은 확신도가 높으므로 그대로 안내하되, 배터리·전자제품 확인을 못 했다는 주의만 추가
+        result["pre_steps"] = ["보조배터리·건전지·전자제품이라면 이 수거함이 아니라 전용 수거함에 버려 주세요",
+                               *(result.get("pre_steps") or [])]
+    elif llm_failed and result.get("status") != "uncertain":
         # 모델만으로는 믿기 어려워 LLM에 넘긴 사진인데 확인을 못 했으므로 '불확실'로 알림
         result["status"] = "uncertain"
         result["message"] = llm.ERROR_MESSAGES.get(llm_error, llm.ERROR_MESSAGES["other"])
