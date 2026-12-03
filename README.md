@@ -67,9 +67,3 @@ python -m uvicorn main:app --host 0.0.0.0 --port 18080
 | `RIVAL_MIN` | `0.05` | 1순위가 플라스틱·비닐·유리병이고 투명PET 확률이 이 값 이상이면 재판독 |
 | `LABEL_BOOST` | (없음) | 특정 재질 확률 보정 (예: `투명PET:1.5`) |
 | `SEARCH_LOW_CONF` | `0.6` | 이름 검색에서 이 값 미만이면 "확실하지 않아요" 표시 |
-
-## 주의
-- API 키는 서버 `.env`에만 둡니다. 앱(APK)·보고서·GitHub에 넣지 마세요.
-- `usesCleartextTraffic="true"`는 로컬 HTTP 테스트용입니다.
-- Gemini 무료 한도는 하루 단위(한국시간 오후 5시 초기화)이며, 초과 시 앱에 안내 문구가 표시됩니다.
-- 테마 글꼴(고운바탕·고운돋움·IBM Plex Sans KR)은 OFL 라이선스이며 `android/licenses/`에 원문이 있습니다.
