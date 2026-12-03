@@ -82,7 +82,7 @@ def main():
     rows = load(args.per_image)
     t = args.target
     rival_from = {x.strip() for x in args.rival_from.split(",") if x.strip()}
-    base = Rule(threshold=args.threshold, always={"일반"}, rival_label=None, rival_min=0.0, rival_from=rival_from, boost={})
+    base = Rule(threshold=args.threshold, always={"일반"}, rival_label=None, rival_min=0.0, rival_from=rival_from, boost={}, safety=set())
     b0 = evaluate(rows, base, t, args.llm_keep, args.llm_fix)
     print(f"사진 {len(rows)}장 ({args.per_image}), {t} {sum(r['true'] == t for r in rows)}장")
     print(f"[현재 서버 규칙: 일반만 항상 재확인] 모델 {b0['모델 정확도']:.3f} | {t} 재현율 {b0[f'{t} 재현율']:.3f} "
@@ -92,7 +92,7 @@ def main():
     for b in [float(x) for x in args.boosts.split(",")]:
         for m in [float(x) for x in args.rival_mins.split(",")]:
             rule = Rule(threshold=args.threshold, always={"일반", t}, rival_label=t if m > 0 else None,
-                        rival_min=m, rival_from=rival_from, boost={t: b} if b != 1 else {})
+                        rival_min=m, rival_from=rival_from, boost={t: b} if b != 1 else {}, safety=set())
             res = evaluate(rows, rule, t, args.llm_keep, args.llm_fix)
             res = {"보정 배수": b, "경쟁 기준": m, **res,
                    "추가 호출(%p)": (res["LLM 호출 비율"] - b0["LLM 호출 비율"]) * 100}

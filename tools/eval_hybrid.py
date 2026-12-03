@@ -79,8 +79,10 @@ def main():
     ap.add_argument("--cache-only", action="store_true",
                     help="LLM을 절대 새로 호출하지 않음. 캐시에 없는 사진은 LLM 실패로 보고 지표에서 제외 (몇 초 안에 끝남)")
     ap.add_argument("--cache", help="LLM 캐시 파일 경로. 다른 --out 폴더로 실행해도 기존 LLM 답을 재사용 (기본: <out>/llm_cache.jsonl)")
-    ap.add_argument("--always-verify", default="일반,투명PET",
+    ap.add_argument("--always-verify", default="",
                     help="신뢰도와 관계없이 항상 LLM 재확인할 재질 (쉼표 구분, 서버 ALWAYS_VERIFY와 동일하게). 없으면 ''")
+    ap.add_argument("--safety-check", default="일반",
+                    help="안전 확인: LLM은 호출하되 재질은 모델 결과 유지 (배터리·전자제품 판별용, 서버 SAFETY_CHECK와 동일). 끄려면 ''")
     ap.add_argument("--rival-label", default="투명PET", help="경쟁 재질 규칙: 이 재질의 확률이 --rival-min 이상이면 재확인. 끄려면 ''")
     ap.add_argument("--rival-min", type=float, default=0.05)
     ap.add_argument("--rival-from", default="플라스틱,비닐,유리병", help="경쟁 재질 규칙을 적용할 1순위 재질")
@@ -110,7 +112,8 @@ def main():
             boost[k.strip()] = float(v)
     rule_kw = dict(always={LABELS[i] for i in verify_idx}, rival_label=args.rival_label or None,
                    rival_min=args.rival_min if args.rival_label else 0.0,
-                   rival_from={x.strip() for x in args.rival_from.split(",") if x.strip()}, boost=boost)
+                   rival_from={x.strip() for x in args.rival_from.split(",") if x.strip()}, boost=boost,
+                   safety={x.strip() for x in args.safety_check.split(",") if x.strip()})
     rule = Rule(threshold=args.threshold, **rule_kw)
     print("분기 규칙:", rule.describe())
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
@@ -248,8 +251,11 @@ def main():
     def hybrid(th):
         preds, times, calls = [], [], 0
         for r in rows:
-            if routed(r, th) is None or r["llm_pred"] is None:
+            reason = routed(r, th)
+            if reason is None or r["llm_pred"] is None:
                 preds.append(r["model_pred"]); times.append(r["model_ms"])
+            elif reason == "safety":  # LLM은 호출하지만 재질은 모델 결과 유지 (test 세트에는 배터리·전자제품 없음)
+                preds.append(r["model_pred"]); times.append(r["model_ms"] + r["llm_ms"]); calls += 1
             else:
                 preds.append(r["llm_pred"]); times.append(r["model_ms"] + r["llm_ms"]); calls += 1
         return preds, calls / len(rows), float(np.mean(times))
@@ -283,7 +289,7 @@ def main():
         def acc_on(rs, th):
             ok = 0
             for r in rs:
-                use_llm = routed(r, th) is not None and r["llm_pred"] is not None
+                use_llm = routed(r, th) not in (None, "safety") and r["llm_pred"] is not None
                 ok += (r["llm_pred"] if use_llm else r["model_pred"]) == r["true"]
             return ok / len(rs)
         check = []
