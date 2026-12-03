@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 앱이 그려지기 전 잠깐 보이는 창 배경. Compose 테마의 바탕색과 같게 (다크 모드는 values-night) -->
+    <style name="Theme.SmartRecycle" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
+    <color name="window_background">#F5F8FB</color>
+</resources>

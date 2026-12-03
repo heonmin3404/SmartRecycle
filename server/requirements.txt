@@ -1,0 +1,8 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9
+openai>=1.30
+# 선택: 임베딩 + FAISS 검색 (USE_EMBEDDINGS=1)
+# sentence-transformers>=2.7
+# faiss-cpu>=1.8
+python-dotenv>=1.0
