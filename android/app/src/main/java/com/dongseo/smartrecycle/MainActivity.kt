@@ -115,7 +115,7 @@ fun AppRoot(vm: MainViewModel = viewModel()) {
                 } else {
                     // 홈으로 돌아갈 때는 왼쪽에서, 앞으로 나아갈 때는 오른쪽에서 들어옴
                     // 홈으로, 또는 결과에서 기록 목록으로 돌아갈 때는 '뒤로' 방향
-                    val back = targetState is UiState.Idle || (targetState is UiState.History && initialState is UiState.Result) ||
+                    val back = targetState is UiState.Idle || (targetState is UiState.History && (initialState is UiState.Result || initialState is UiState.SearchResult)) ||
                         (targetState is UiState.Search && initialState is UiState.SearchResult)
                     val dir = if (back) -1 else 1
                     (slideInHorizontally(tween(SCREEN_MS, easing = EaseOutQuart)) { w -> dir * w / 6 } +
