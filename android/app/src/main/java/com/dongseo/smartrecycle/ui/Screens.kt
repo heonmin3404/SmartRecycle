@@ -614,7 +614,7 @@ fun HistoryScreen(
                 Text("아직 검색 기록이 없어요", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "사진을 판독하면 결과가 여기에 쌓여요.",
+                    "사진을 판독하거나 이름으로 찾으면 결과가 여기에 쌓여요.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -655,7 +655,7 @@ private fun HistoryRow(
     modifier: Modifier = Modifier,
 ) {
     var photo by remember(e.id) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(e.id) { photo = loadPhoto(e.id) }
+    LaunchedEffect(e.id) { if (!e.isSearch) photo = loadPhoto(e.id) }  // 이름 검색 기록은 사진 없음
     val tone = materialTone(e.material)
     Row(
         modifier
@@ -666,19 +666,28 @@ private fun HistoryRow(
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(52.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            photo?.let {
-                Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        Box(
+            Modifier.size(52.dp).clip(MaterialTheme.shapes.medium)
+                .background(if (e.isSearch) tone.container else MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (e.isSearch) {
+                Icon(Icons.Filled.Search, null, Modifier.size(24.dp), tint = tone.ink)
+            } else {
+                photo?.let {
+                    Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
             }
         }
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.item ?: displayName(e.material), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(e.query ?: e.item ?: displayName(e.material), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(tone.strong))
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    e.material + "  ·  " + HISTORY_TIME.format(Date(e.time)) + if (e.confirmed) "  ·  확인함" else "",
+                    (if (e.isSearch) "이름 검색  ·  " else "") + e.material + "  ·  " + HISTORY_TIME.format(Date(e.time)) +
+                        if (e.confirmed) "  ·  확인함" else "",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

@@ -57,7 +57,12 @@ sealed interface UiState {
     /** 직접 검색 입력 화면 (loading = 서버 응답을 기다리는 중) */
     data class Search(val query: String = "", val loading: Boolean = false) : UiState
     /** 직접 검색 결과: 사진·판독 정보 없이 버리는 방법만 */
-    data class SearchResult(val query: String, val guide: GuideResponse, val totalMs: Long) : UiState
+    data class SearchResult(
+        val query: String,
+        val guide: GuideResponse,
+        val totalMs: Long,
+        val fromHistory: Boolean = false, // 검색 기록에서 연 결과면 뒤로가기 시 기록 화면으로
+    ) : UiState
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -146,7 +151,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val guide = repo.search(query, region.value)
                 repo.addSearch(query)
-                _state.value = UiState.SearchResult(query, guide, SystemClock.elapsedRealtime() - t0)
+                val ms = SystemClock.elapsedRealtime() - t0
+                recordSearch(query, guide, ms)
+                _state.value = UiState.SearchResult(query, guide, ms)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -178,12 +185,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return r.copy(historyId = id)
     }
 
+    /** 이름 검색 결과를 기록에 남김 (안내를 찾은 경우만, 같은 검색어는 최신 것 하나만) */
+    private fun recordSearch(query: String, guide: GuideResponse, totalMs: Long) {
+        val material = guide.finalLabel ?: guide.material ?: return
+        val entry = HistoryEntry(
+            id = UUID.randomUUID().toString(),
+            time = System.currentTimeMillis(),
+            material = material,
+            item = guide.item,
+            method = guide.official?.method ?: guide.method,
+            guide = guide,
+            local = null,
+            totalMs = totalMs,
+            query = query,
+        )
+        viewModelScope.launch { historyStore.upsert(entry, null) }
+    }
+
     fun openHistory() {
         job?.cancel()
         _state.value = UiState.History
     }
 
     fun openHistoryEntry(e: HistoryEntry) = viewModelScope.launch {
+        if (e.query != null || e.local == null) {  // 이름 검색 기록: 사진 없이 검색 결과 카드로
+            _state.value = UiState.SearchResult(e.query ?: e.material, e.guide, e.totalMs, fromHistory = true)
+            return@launch
+        }
         val bmp = withContext(Dispatchers.IO) { historyStore.photo(e.id) } ?: run {
             _toast.value = "이 기록의 사진을 찾지 못했어요."
             return@launch
@@ -205,7 +233,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun back() {
         when (val s = _state.value) {
             is UiState.Result -> if (s.fromHistory) openHistory() else reset()
-            is UiState.SearchResult -> openSearch()  // 검색 결과 → 검색 화면 (다른 품목을 바로 검색)
+            is UiState.SearchResult -> if (s.fromHistory) openHistory() else openSearch()  // 검색 결과 → 검색 화면 (다른 품목을 바로 검색)
             is UiState.Search -> if (s.loading) openSearch(s.query) else reset()  // 검색 중이면 취소만
             else -> reset()
         }
