@@ -11,7 +11,7 @@ SmartRecycle/
 | 단계 | 위치 | 파일 |
 |---|---|---|
 | 1. MobileNetV3 판독(8종: 6개 재활용품 + 스티로폼 + 일반) + 신뢰도 | 앱(온디바이스) | `ml/Classifier.kt` |
-| 2. 분기 규칙: 신뢰도 < 0.95, 일반·투명PET 항상 재확인, 투명PET 경쟁 규칙 → LLM 재판독 | 서버 | `routing.py`, `main.py`, `llm.py` |
+| 2. 분기 규칙: 신뢰도 < 0.95 또는 투명PET 경쟁 규칙 → LLM 재판독 / 일반은 배터리·전자제품 확인만 | 서버 | `routing.py`, `main.py`, `llm.py` |
 | 3. 배터리·전자제품 별도 안내 (LLM 품목명 기준) | 서버 | `main.py`, `rules/wg_battery.md`, `rules/wg_ewaste.md` |
 | 4. 공식 품목 정보 조회 (기후에너지환경부 분리배출 API) | 서버 | `waste_api.py` |
 | 5. 분리배출 규정 RAG 검색 (분리배출.kr 가이드라인) | 서버 | `rag.py`, `rules/*.md` |
@@ -62,7 +62,8 @@ python -m uvicorn main:app --host 0.0.0.0 --port 18080
 | 항목 | 기본값 | 설명 |
 |---|---|---|
 | `CONF_THRESHOLD` | `0.95` | 이 값 미만이면 LLM 재판독 |
-| `ALWAYS_VERIFY` | `일반,투명PET` | 신뢰도와 관계없이 항상 재판독 |
+| `ALWAYS_VERIFY` | (없음) | 신뢰도와 관계없이 항상 재판독하고 LLM 판독을 따를 재질 |
+| `SAFETY_CHECK` | `일반` | LLM에 보내되 보조배터리·전자제품 판별에만 쓰고 재질은 모델 결과 유지 |
 | `RIVAL_MIN` | `0.05` | 1순위가 플라스틱·비닐·유리병이고 투명PET 확률이 이 값 이상이면 재판독 |
 | `LABEL_BOOST` | (없음) | 특정 재질 확률 보정 (예: `투명PET:1.5`) |
 | `SEARCH_LOW_CONF` | `0.6` | 이름 검색에서 이 값 미만이면 "확실하지 않아요" 표시 |
